@@ -3,175 +3,156 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Tijuana Route Planner</title>
-    <!-- Tailwind CSS CDN -->
+    <title>Rutas Tijuana | Web App</title>
+    
     <script src="https://cdn.tailwindcss.com"></script>
-    <!-- Leaflet CSS -->
-    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin=""/>
+    
+    <link rel="stylesheet" href="https://unpkg.com/leaflet-routing-machine@latest/dist/leaflet-routing-machine.css" />
+    
+    <link rel="stylesheet" href="https://unpkg.com/leaflet-control-geocoder/dist/Control.Geocoder.css" />
+
     <style>
-        #map {
-            height: calc(100 vh - 80px);
-            width: 100%;
-            z-index: 1;
-        }
-        .custom-popup .leaflet-popup-content-wrapper {
-            background: #1f2937;
-            color: #fff;
-            border-radius: 8px;
+        /* Ajustes específicos para sobreescribir estilos por defecto de Leaflet */
+        #map { height: 100vh; width: 100%; z-index: 0; }
+        
+        /* Personalización del panel de instrucciones para que se vea bien con Tailwind */
+        .leaflet-routing-container {
+            background-color: white;
+            padding: 1rem;
+            border-radius: 0.5rem;
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
+            max-height: 400px;
+            overflow-y: auto;
+            font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial;
+            font-size: 0.875rem;
         }
     </style>
 </head>
-<body class="bg-gray-100 font-sans">
+<body class="bg-gray-100 overflow-hidden relative">
 
-    <!-- Barra de Navegación -->
-    <nav class="bg-slate-900 text-white p-4 shadow-md flex justify-between items-center relative z-10">
-        <div class="flex items-center gap-2">
-            <svg xmlns="http://www.w3.org/2000/svg" class="h-8 w-8 text-blue-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="9 20l-5.447-2.724A1 1 0 013 16.382V5.618a1 1 0 011.447-.894L9 7m0 13l6-3m-6 3V7m6 10l4.553 2.276A1 1 0 0021 18.382V7.618a1 1 0 00-.553-.894L15 4m0 13V4m0 0L9 7" />
-            </svg>
-            <h1 class="text-xl font-bold tracking-tight">TJ <span class="text-blue-400">Rutas</span></h1>
-        </div>
-        <div class="flex gap-4">
-            <button id="clearBtn" class="bg-red-500 hover:bg-red-600 px-4 py-2 rounded-lg text-sm font-medium transition-colors">
-                Limpiar Ruta
+    <div class="absolute top-4 left-4 z-50 bg-white p-4 rounded-xl shadow-2xl w-11/12 md:w-96 border border-gray-200">
+        <h1 class="text-2xl font-bold text-gray-800 mb-2">Rutas Tijuana 🌮</h1>
+        <p class="text-sm text-gray-500 mb-4">Selecciona puntos en el mapa o busca direcciones para trazar tu ruta.</p>
+        
+        <div class="flex gap-2 mb-4">
+            <button onclick="centrarTijuana()" class="flex-1 bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold py-2 px-4 rounded transition">
+                Centrar TJ
+            </button>
+            <button onclick="limpiarRuta()" class="flex-1 bg-red-500 hover:bg-red-600 text-white text-sm font-semibold py-2 px-4 rounded transition">
+                Borrar Ruta
             </button>
         </div>
-    </nav>
 
-    <div class="flex flex-col md:flex-row">
-        <!-- Panel Lateral de Información -->
-        <aside class="w-full md:w-80 bg-white shadow-xl p-6 overflow-y-auto max-h-screen">
-            <h2 class="text-lg font-semibold mb-4 text-gray-800 border-b pb-2">Detalles de Ruta</h2>
-            
-            <div id="stats" class="space-y-4">
-                <div class="bg-blue-50 p-4 rounded-xl">
-                    <p class="text-sm text-blue-600 font-medium uppercase tracking-wider">Distancia Total</p>
-                    <p id="totalDistance" class="text-3xl font-bold text-blue-900">0.00 km</p>
-                </div>
-                
-                <div class="bg-gray-50 p-4 rounded-xl">
-                    <p class="text-sm text-gray-600 font-medium uppercase tracking-wider">Puntos en ruta</p>
-                    <p id="pointCount" class="text-2xl font-bold text-gray-800">0</p>
-                </div>
-            </div>
-
-            <div class="mt-8">
-                <h3 class="text-sm font-bold text-gray-400 uppercase mb-4">Instrucciones</h3>
-                <ul class="text-sm text-gray-600 space-y-2">
-                    <li class="flex items-start gap-2">
-                        <span class="bg-blue-100 text-blue-600 rounded-full h-5 w-5 flex items-center justify-center text-xs shrink-0 mt-0.5">1</span>
-                        Haz clic en cualquier lugar del mapa de Tijuana para agregar un punto.
-                    </li>
-                    <li class="flex items-start gap-2">
-                        <span class="bg-blue-100 text-blue-600 rounded-full h-5 w-5 flex items-center justify-center text-xs shrink-0 mt-0.5">2</span>
-                        Los puntos se conectarán automáticamente en orden.
-                    </li>
-                </ul>
-            </div>
-
-            <!-- Lugares de Interés Rápidos (Atajos) -->
-            <div class="mt-8">
-                <h3 class="text-sm font-bold text-gray-400 uppercase mb-4">Atajos Tijuana</h3>
-                <div class="grid grid-cols-1 gap-2">
-                    <button onclick="goToCoord(32.5300, -117.0200)" class="text-left text-xs bg-gray-100 hover:bg-gray-200 p-2 rounded transition">Garita San Ysidro</button>
-                    <button onclick="goToCoord(32.5149, -117.0382)" class="text-left text-xs bg-gray-100 hover:bg-gray-200 p-2 rounded transition">Centro / Av. Revolución</button>
-                    <button onclick="goToCoord(32.5034, -116.9234)" class="text-left text-xs bg-gray-100 hover:bg-gray-200 p-2 rounded transition">Zona Río / CECUT</button>
-                </div>
-            </div>
-        </aside>
-
-        <!-- Contenedor del Mapa -->
-        <main class="flex-grow relative">
-            <div id="map"></div>
-        </main>
+        <div class="text-xs text-gray-400 mt-2">
+            <span class="font-bold">Tip:</span> Arrastra la línea azul para modificar tu camino.
+        </div>
     </div>
 
-    <!-- Leaflet JS -->
-    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <div id="map"></div>
+
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+    
+    <script src="https://unpkg.com/leaflet-routing-machine@latest/dist/leaflet-routing-machine.js"></script>
+    
+    <script src="https://unpkg.com/leaflet-control-geocoder/dist/Control.Geocoder.js"></script>
+
     <script>
         // --- CONFIGURACIÓN INICIAL ---
-        const TJ_COORDS = [32.5149, -117.0382]; // Coordenadas del centro de Tijuana
-        let map;
-        let markers = [];
-        let routeLine;
-        let points = [];
+        
+        // Coordenadas del centro de Tijuana (Zona Río aprox)
+        const TJ_LAT = 32.5149;
+        const TJ_LNG = -117.0382;
 
-        // Inicializar el mapa al cargar la ventana
-        window.onload = function() {
-            initMap();
-        };
+        // Inicializar mapa
+        const map = L.map('map').setView([TJ_LAT, TJ_LNG], 13);
 
-        function initMap() {
-            // Crear el mapa centrado en Tijuana
-            map = L.map('map').setView(TJ_COORDS, 13);
+        // Capa base (OpenStreetMap)
+        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+            attribution: '&copy; OpenStreetMap contributors',
+            maxZoom: 19
+        }).addTo(map);
 
-            // Capa de OpenStreetMap
-            L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-                attribution: '&copy; OpenStreetMap contributors'
+        // --- LÓGICA DE RUTAS ---
+
+        let routingControl = null;
+
+        function iniciarControlDeRutas() {
+            routingControl = L.Routing.control({
+                // Puntos iniciales vacíos
+                waypoints: [null],
+                
+                // Motor de enrutamiento (OSRM por defecto)
+                router: L.Routing.osrmv1({
+                    serviceUrl: 'https://router.project-osrm.org/route/v1',
+                    language: 'es' // Instrucciones en español
+                }),
+
+                // Buscador de direcciones integrado (Geocoding)
+                geocoder: L.Control.Geocoder.nominatim(),
+
+                // Configuración de la línea de ruta
+                lineOptions: {
+                    styles: [{color: '#2563EB', opacity: 0.8, weight: 6}] // Azul Tailwind
+                },
+
+                // Opciones de interacción
+                routeWhileDragging: true, // Recalcular al arrastrar
+                showAlternatives: true,   // Mostrar rutas alternas si existen
+                addWaypoints: true,       // Permitir agregar paradas intermedias
+                draggableWaypoints: true,
+                fitSelectedRoutes: true,
+                
+                // Personalización de marcadores (Inicio/Fin)
+                createMarker: function(i, wp, nWps) {
+                    let color = (i === 0) ? 'green' : (i === nWps - 1) ? 'red' : 'blue';
+                    // Aquí podrías usar iconos personalizados SVG si quisieras
+                    return L.marker(wp.latLng, {
+                        draggable: true,
+                        title: i === 0 ? "Origen" : "Destino"
+                    });
+                }
             }).addTo(map);
-
-            // Capa para la línea de la ruta
-            routeLine = L.polyline([], {
-                color: '#3b82f6', // Azul de Tailwind
-                weight: 5,
-                opacity: 0.7,
-                smoothFactor: 1
-            }).addTo(map);
-
-            // Evento de clic en el mapa
-            map.on('click', function(e) {
-                addPoint(e.latlng);
-            });
         }
 
-        // --- LÓGICA DE RUTA ---
+        // Iniciar el control
+        iniciarControlDeRutas();
 
-        function addPoint(latlng) {
-            // 1. Crear marcador
-            const marker = L.marker(latlng, {
-                draggable: false
-            }).addTo(map);
+        // --- FUNCIONES AUXILIARES ---
+
+        // 1. Manejo de clics en el mapa para agregar puntos
+        map.on('click', function(e) {
+            const container = routingControl.getPlan();
+            const wps = container.getWaypoints();
             
-            // Personalizar popup
-            const pointNumber = points.length + 1;
-            marker.bindPopup(`<b>Parada #${pointNumber}</b><br>Tijuana, B.C.`).openPopup();
-            
-            markers.push(marker);
-            points.push(latlng);
-
-            // 2. Actualizar línea
-            routeLine.setLatLngs(points);
-
-            // 3. Actualizar UI
-            updateStats();
-        }
-
-        function updateStats() {
-            // Calcular distancia total entre puntos
-            let totalDist = 0;
-            for (let i = 0; i < points.length - 1; i++) {
-                totalDist += points[i].distanceTo(points[i+1]);
+            // Lógica simple: Si no hay origen, pon origen. Si hay origen pero no destino, pon destino.
+            // Si ya hay ambos, agrega un punto final nuevo.
+            if (!wps[0].latLng) {
+                routingControl.spliceWaypoints(0, 1, e.latLng);
+            } else if (!wps[wps.length - 1].latLng) {
+                routingControl.spliceWaypoints(wps.length - 1, 1, e.latLng);
+            } else {
+                routingControl.spliceWaypoints(wps.length, 0, e.latLng);
             }
-
-            // Convertir a kilómetros y mostrar
-            const km = totalDist / 1000;
-            document.getElementById('totalDistance').innerText = km.toFixed(2) + " km";
-            document.getElementById('pointCount').innerText = points.length;
-        }
-
-        // Botón de Limpiar
-        document.getElementById('clearBtn').addEventListener('click', () => {
-            markers.forEach(m => map.removeLayer(m));
-            markers = [];
-            points = [];
-            routeLine.setLatLngs([]);
-            updateStats();
         });
 
-        // Función para mover la cámara (Atajos)
-        function goToCoord(lat, lng) {
-            map.flyTo([lat, lng], 15);
+        // 2. Función para borrar la ruta actual
+        function limpiarRuta() {
+            if (routingControl) {
+                routingControl.setWaypoints([null]);
+            }
         }
+
+        // 3. Función para recentrar en Tijuana
+        function centrarTijuana() {
+            map.flyTo([TJ_LAT, TJ_LNG], 13);
+        }
+
+        // Manejo de errores de ruta (ej. no se puede llegar en auto)
+        routingControl.on('routingerror', function(e) {
+            alert('No se pudo calcular la ruta. Verifica que los puntos sean accesibles por carretera.');
+        });
 
     </script>
 </body>
