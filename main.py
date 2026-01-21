@@ -9,4 +9,4 @@ def home():
 
 @app.route("/about")
 def about():
-    return render_template("about/mike.html")
+    return render_template("about/jos.html")
